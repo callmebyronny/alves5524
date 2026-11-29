@@ -63,8 +63,7 @@ def glyph_bitmaps(ramp, cell_w, cell_h, font_path=FONT, scale=4):
 
 
 def person_mask(bgr):
-    """The wall behind me is skin-coloured, so colour can't separate us: the silhouette is a bust drawn
-    around the detected face instead (head + hair ellipse, shoulders below), with a soft edge."""
+    """Fallback when there is no Vision mask (e.g. not on a Mac): a bust drawn around the detected face."""
     H, W = bgr.shape[:2]
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     faces = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml") \
@@ -115,7 +114,13 @@ def portrait(img_path, cols=80, rows=56, work_px=1000, eye_detail=1.2):
     cw = min(W, int(H * cols * CELL_ASPECT / rows))          # crop to the grid's aspect ratio
     x0 = (W - cw) // 2
     bgr = bgr[:, x0:x0 + cw]
-    mask = person_mask(bgr)
+    mask_path = os.path.splitext(img_path)[0] + "_mask.png"     # made by person_mask.swift (Apple Vision)
+    if os.path.exists(mask_path):
+        m = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+        m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)[:, x0:x0 + cw]
+        mask = np.where(m > 127, 255, 0).astype(np.uint8)
+    else:
+        mask = person_mask(bgr)
     smooth = cv2.bilateralFilter(bgr, 9, 60, 9)              # keeps eyes/brows sharp, removes skin & snow noise
     gray = cv2.cvtColor(smooth, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
     lo, hi = np.percentile(gray[mask > 0], [3, 99.5])
